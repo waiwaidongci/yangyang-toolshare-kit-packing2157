@@ -3,11 +3,12 @@ from . import kit_inventory as supply
 from . import event_needs as profiles
 from . import packing as selection
 from . import checkout as commitments
+from . import trial as experiments
 from . import return_checks as feedback
 
 
 def configure(db):
-    for component in (supply, profiles, selection, commitments, feedback):
+    for component in (supply, profiles, selection, commitments, experiments, feedback):
         component.configure(db)
 
 
@@ -25,6 +26,9 @@ ACTIONS = {
     "kit-recommendation": selection.read,
     "decision-drift": selection.decision_drift,
     "eligibility-summary": selection.diagnose,
+    "start-ranking-trial": experiments.start,
+    "stop-ranking-trial": experiments.stop,
+    "ranking-trial": experiments.status,
     "hold-checkout": commitments.hold,
     "confirm-checkout": commitments.commit,
     "release-checkout": commitments.release,

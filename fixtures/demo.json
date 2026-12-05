@@ -293,5 +293,198 @@
       }
     },
     "error": 404
+  },
+  {
+    "action": "publish-kit",
+    "data": {
+      "item_id": "full-kit",
+      "spec": {
+        "tools": {
+          "drill": 1
+        },
+        "groups": [
+          "volunteer"
+        ],
+        "substitutes": {},
+        "available": [
+          "2026-12-03T10:00:00Z",
+          "2026-12-03T18:00:00Z"
+        ],
+        "deposit": 20,
+        "checkout_minutes": 0
+      },
+      "market": "trial-yard",
+      "revision": 1,
+      "capacity": 2
+    },
+    "expect": {
+      "revision": 1,
+      "changed": true
+    }
+  },
+  {
+    "action": "publish-kit",
+    "data": {
+      "item_id": "cheap-kit",
+      "spec": {
+        "tools": {
+          "drill": 1
+        },
+        "groups": [
+          "volunteer"
+        ],
+        "substitutes": {},
+        "available": [
+          "2026-12-03T10:00:00Z",
+          "2026-12-03T18:00:00Z"
+        ],
+        "deposit": 5,
+        "checkout_minutes": 90
+      },
+      "market": "trial-yard",
+      "revision": 1,
+      "capacity": 3
+    },
+    "expect": {
+      "revision": 1,
+      "changed": true
+    }
+  },
+  {
+    "action": "publish-event-needs",
+    "data": {
+      "audience": "build-night",
+      "market": "trial-yard",
+      "request_id": "trial-request",
+      "revision": 1,
+      "valid_from": "2026-12-03T10:00:00Z",
+      "valid_until": "2026-12-04T10:00:00Z",
+      "units": 1,
+      "criteria": {
+        "required": {
+          "drill": 1
+        },
+        "use_interval": [
+          "2026-12-03T12:00:00Z",
+          "2026-12-03T14:00:00Z"
+        ],
+        "group": "volunteer",
+        "max_deposit": 90,
+        "substitution_limit": 0
+      }
+    },
+    "expect": {
+      "revision": 1,
+      "status": "open"
+    }
+  },
+  {
+    "action": "start-ranking-trial",
+    "data": {
+      "trial_id": "deposit-test",
+      "market": "trial-yard",
+      "as_of": "2026-12-03T10:00:00Z"
+    },
+    "expect": {
+      "status": "running",
+      "changed": true,
+      "first_arm": "score"
+    }
+  },
+  {
+    "action": "recommend-kit",
+    "data": {
+      "audience": "build-night",
+      "decision_id": "trial-list",
+      "request_id": "trial-request",
+      "trial_id": "deposit-test",
+      "as_of": "2026-12-03T10:00:00Z",
+      "limit": 5
+    },
+    "expect": {
+      "item_ids": [
+        "full-kit",
+        "cheap-kit"
+      ]
+    }
+  },
+  {
+    "action": "hold-checkout",
+    "data": {
+      "audience": "build-night",
+      "decision_id": "trial-list",
+      "item_id": "cheap-kit",
+      "commitment_id": "trial-hold",
+      "as_of": "2026-12-03T10:00:00Z"
+    },
+    "expect": {
+      "state": "held",
+      "item_revision": 1
+    }
+  },
+  {
+    "action": "stop-ranking-trial",
+    "data": {
+      "trial_id": "deposit-test",
+      "as_of": "2026-12-03T10:01:00Z"
+    },
+    "expect": {
+      "status": "stopped",
+      "changed": true
+    }
+  },
+  {
+    "action": "ranking-trial",
+    "data": {
+      "trial_id": "deposit-test"
+    },
+    "expect": {
+      "votes": {
+        "score": 0,
+        "deposit": 0
+      },
+      "policy": "score",
+      "winner": "score"
+    }
+  },
+  {
+    "action": "confirm-checkout",
+    "data": {
+      "audience": "build-night",
+      "commitment_id": "trial-hold",
+      "as_of": "2026-12-03T10:02:00Z"
+    },
+    "expect": {
+      "state": "committed"
+    }
+  },
+  {
+    "action": "ranking-trial",
+    "data": {
+      "trial_id": "deposit-test"
+    },
+    "expect": {
+      "votes": {
+        "score": 0,
+        "deposit": 1
+      },
+      "policy": "deposit",
+      "winner": "deposit"
+    }
+  },
+  {
+    "action": "recommend-kit",
+    "data": {
+      "audience": "build-night",
+      "decision_id": "after-trial",
+      "request_id": "trial-request",
+      "as_of": "2026-12-03T10:02:00Z"
+    },
+    "expect": {
+      "item_ids": [
+        "cheap-kit",
+        "full-kit"
+      ]
+    }
   }
 ]

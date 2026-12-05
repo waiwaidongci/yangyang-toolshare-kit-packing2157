@@ -5,6 +5,7 @@ from collections import Counter
 from ..codec import encode, payload_hash
 from ..errors import ServiceError
 from . import kit_inventory as supply, event_needs as profiles, return_checks as feedback
+from . import trial
 from .validation import instant, integer, token
 
 
@@ -27,6 +28,15 @@ def configure(db):
     db.execute("""
         CREATE INDEX IF NOT EXISTS packing_decisions_request
         ON packing_decisions(request_id, audience, as_of)
+    """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS packing_decision_meta(
+            decision_id TEXT PRIMARY KEY REFERENCES packing_decisions(decision_id),
+            trial_id TEXT NOT NULL,
+            round_number INTEGER NOT NULL CHECK(round_number > 0),
+            first_arm TEXT NOT NULL CHECK(first_arm IN ('score','deposit')),
+            picks TEXT NOT NULL
+        )
     """)
 
 
@@ -158,9 +168,58 @@ def evaluate(db, request, now):
         components["operating_history"] = feedback.adjustment(db, item, now)
         candidates.append({"item_id": item["item_id"], "item_revision": item["revision"],
                            "score": sum(components.values()), "remaining": remaining,
-                           "components": components, "details": assessment["details"]})
+                           "components": components, "details": assessment["details"],
+                           "deposit": item["spec"]["deposit"]})
     candidates.sort(key=lambda candidate: (-candidate["score"], candidate["item_id"]))
     return candidates, dict(exclusions)
+
+
+def arm_order(candidates, arm):
+    """The score arm orders by total score; the deposit arm by lowest deposit, then score."""
+    if arm == "deposit":
+        return sorted(candidates, key=lambda candidate: (
+            candidate["deposit"], -candidate["score"], candidate["item_id"]))
+    return sorted(candidates, key=lambda candidate: (-candidate["score"], candidate["item_id"]))
+
+
+def order_for(db, market, candidates):
+    return arm_order(candidates, trial.policy_for(db, market))
+
+
+def trial_offers(db, trial_id, candidates, limit):
+    """Draft eligible kits with alternating first picks and alternating choice order.
+
+    Arms independently rank every eligible kit.  They then take turns listing the best
+    kit that nobody has listed yet, until the order is full.  A kit that is both arms'
+    own top preference is flagged so a claim on it splits the vote.
+    """
+    found = trial.get(db, trial_id)
+    number = found["rounds"] + 1
+    first_arm = found["first_arm"] if number % 2 == 1 else trial.other(found["first_arm"])
+    db.execute("UPDATE kit_trials SET rounds=? WHERE trial_id=?", (number, trial_id))
+    rankings = {arm: arm_order(candidates, arm) for arm in trial.ARMS}
+    tops = {arm: rankings[arm][0]["item_id"] if rankings[arm] else None for arm in trial.ARMS}
+    shared_top = tops["score"] is not None and tops["score"] == tops["deposit"]
+    listed = set()
+    picks = []
+    arms = (first_arm, trial.other(first_arm))
+    while len(picks) < limit:
+        advanced = False
+        for arm in arms:
+            if len(picks) >= limit:
+                break
+            choice = next((candidate for candidate in rankings[arm]
+                           if candidate["item_id"] not in listed), None)
+            if choice is None:
+                continue
+            listed.add(choice["item_id"])
+            picks.append({"item_id": choice["item_id"], "arm": arm,
+                          "shared_top": shared_top and choice["item_id"] == tops["score"],
+                          "candidate": choice})
+            advanced = True
+        if not advanced:
+            break
+    return {"round": number, "first_arm": first_arm, "picks": picks}
 
 
 def read(db, data):
@@ -192,7 +251,10 @@ def issue(db, data):
     expected = data.get("request_revision")
     if expected is not None:
         expected = integer(expected, "request_revision", 1, 1000000)
-    criteria_key = payload_hash([audience, request_id, now, limit, expected])
+    trial_id = data.get("trial_id")
+    if trial_id is not None:
+        trial_id = token(trial_id, "trial_id")
+    criteria_key = payload_hash([audience, request_id, now, limit, expected, trial_id])
     stored = db.execute("SELECT audience,digest FROM packing_decisions WHERE decision_id=?",
                         (identity,)).fetchone()
     if stored:
@@ -205,10 +267,22 @@ def issue(db, data):
         raise ServiceError(409, "stale_request", "Refresh the packing request first")
     candidates, exclusions = evaluate(db, request, now)
     expiry = min(now + 600, request["valid_until"])
-    candidates = candidates[:limit]
+    if trial_id is None:
+        candidates = order_for(db, request["market"], candidates)[:limit]
+    else:
+        trial.running_for(db, trial_id, request["market"])
+        draft = trial_offers(db, trial_id, candidates, limit)
+        candidates = [entry["candidate"] | {"trial_arm": entry["arm"],
+                                           "trial_shared_top": entry["shared_top"]}
+                      for entry in draft["picks"]]
     db.execute("INSERT INTO packing_decisions VALUES(?,?,?,?,?,?,?,?,?)",
                (identity, request_id, request["revision"], audience, now, expiry,
                 encode(candidates), encode(exclusions), criteria_key))
+    if trial_id is not None:
+        db.execute("INSERT INTO packing_decision_meta VALUES(?,?,?,?,?)",
+                   (identity, trial_id, draft["round"], draft["first_arm"],
+                    encode([{key: entry[key] for key in ("item_id", "arm", "shared_top")}
+                            for entry in draft["picks"]])))
     return read(db, data)
 
 

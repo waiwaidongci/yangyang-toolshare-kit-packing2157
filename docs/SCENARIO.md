@@ -19,3 +19,13 @@
 | 13 | `set-kit-status` | status, revision |
 | 14 | `recommend-kit` | item_ids, exclusions |
 | 15 | `recommend-kit` | error |
+| 16–17 | `publish-kit` | revision, changed |
+| 18 | `publish-event-needs` | revision, status |
+| 19 | `start-ranking-trial` | status, first_arm, changed |
+| 20 | `recommend-kit`（带 `trial_id`） | item_ids（先总分后低押金） |
+| 21 | `hold-checkout` | state, item_revision |
+| 22 | `stop-ranking-trial` | status, changed |
+| 23 | `ranking-trial` | votes, policy, winner（停试时领先方） |
+| 24 | `confirm-checkout` | state |
+| 25 | `ranking-trial` | votes（领走的一方得票） |
+| 26 | `recommend-kit`（停试后） | item_ids（按得票领先方排） |

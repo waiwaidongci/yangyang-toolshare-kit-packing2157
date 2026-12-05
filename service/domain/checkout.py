@@ -4,6 +4,7 @@ import json
 from ..codec import encode
 from ..errors import ServiceError
 from . import kit_inventory as supply, event_needs as profiles, packing as ranking
+from . import trial
 from .validation import instant, integer, token
 
 
@@ -135,7 +136,11 @@ def transition(db, data, target):
 
 
 def commit(db, data):
-    return transition(db, data, "committed")
+    record = transition(db, data, "committed")
+    vote = trial.record_claim(db, record)
+    if vote is not None:
+        record["trial_vote"] = vote
+    return record
 
 
 def release(db, data):
